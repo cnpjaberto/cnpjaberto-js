@@ -188,6 +188,86 @@ test("social links preserve evidence and missing data without claiming verificat
       arguments: { cnpj: "00000000000191" },
     });
     assert.deepEqual(result.structuredContent, item);
+    assert.equal(
+      result.content[0].text,
+      item.social_links.length
+        ? "x — https://x.com/example"
+        : "Nenhum perfil cadastrado para este CNPJ.",
+    );
+  }
+});
+
+test("social replies list each profile by company and retain the source JSON", async (t) => {
+  const company = {
+    cnpj: "00000000000191",
+    company_name: "Exemplo",
+    social_links: [
+      {
+        network: "instagram",
+        label: "Instagram",
+        url: "https://instagram.com/exemplo.br",
+      },
+      {
+        network: "facebook",
+        label: "Facebook",
+        url: "https://facebook.com/exemplo",
+      },
+      {
+        network: "facebook",
+        label: "Facebook",
+        url: "https://facebook.com/profile.php?id=123",
+      },
+    ],
+    social_evidence: [{ association: "unknown", reachability: "not_verified" }],
+  };
+  const expected = [
+    "Exemplo · 00000000000191",
+    "Instagram @exemplo.br — https://instagram.com/exemplo.br",
+    "Facebook — https://facebook.com/exemplo",
+    "Facebook — https://facebook.com/profile.php?id=123",
+  ].join("\n");
+  const results = [
+    { ...company, enrichment_status: "available" },
+    {
+      cnpj: "47960950000121",
+      social_links: [],
+      enrichment_status: "not_enriched",
+    },
+    {
+      cnpj: "33000167000101",
+      social_links: [],
+      enrichment_status: "not_found",
+    },
+  ];
+  let payload = company;
+  const client = await connect(t, {
+    fetchImpl: async () => Response.json(payload),
+  });
+  const single = await client.callTool({
+    name: "company_social_links",
+    arguments: { cnpj: company.cnpj },
+  });
+  payload = { results };
+  const batch = await client.callTool({
+    name: "company_social_links_batch",
+    arguments: { cnpjs: results.map((r) => r.cnpj) },
+  });
+  assert.equal(single.content[0].text, expected);
+  assert.equal(
+    batch.content[0].text,
+    [
+      expected,
+      "47960950000121\nDados de redes sociais ainda não coletados.",
+      "33000167000101\nCNPJ não encontrado.",
+    ].join("\n\n"),
+  );
+  for (const [result, data] of [
+    [single, company],
+    [batch, payload],
+  ]) {
+    assert.deepEqual(result.structuredContent, data);
+    assert.deepEqual(result.content[1].annotations.audience, ["assistant"]);
+    assert.deepEqual(JSON.parse(result.content[1].text), data);
   }
 });
 

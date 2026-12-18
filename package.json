@@ -1,6 +1,6 @@
 {
   "name": "cnpjaberto",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "SDK em TypeScript e servidor MCP para o cnpjaberto.com.br, cadastro aberto de empresas brasileiras (CNPJ).",
   "type": "module",
   "main": "./dist/index.js",

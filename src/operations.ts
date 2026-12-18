@@ -204,12 +204,12 @@ export const operations = {
     }),
   ),
   company_social_links: operation(
-    "Redes sociais, WhatsApp e logo do estabelecimento por CNPJ completo. Para um nome, use search_companies primeiro. Cite apenas social_links e preserve social_evidence. Uma lista vazia indica falta de dados. Não presuma perfil oficial ou link ativo.",
+    "Redes sociais, WhatsApp e logo do estabelecimento por CNPJ completo. Para um nome, use search_companies primeiro. Mostre cada rede com a URL completa de social_links no chat. Preserve social_evidence. Uma lista vazia indica falta de dados. Não presuma perfil oficial ou link ativo.",
     { cnpj: fullCnpj },
     ({ cnpj }) => ({ path: `/api/cnpj/${cnpj}/presenca-digital` }),
   ),
   company_social_links_batch: operation(
-    "PRO: consulta de redes sociais e logos de 1 a 200 CNPJs completos em lote. Preserve enrichment_status e social_evidence. O resultado agrupa CNPJs repetidos.",
+    "PRO: consulta de redes sociais e logos de 1 a 200 CNPJs completos em lote. Liste as URLs de social_links por CNPJ no chat. Preserve enrichment_status e social_evidence. O resultado agrupa CNPJs repetidos.",
     { cnpjs: z.array(fullCnpj).min(1).max(200) },
     (body) => ({ path: "/api/presenca-digital/lote", body }),
   ),

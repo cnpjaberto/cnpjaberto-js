@@ -109,6 +109,8 @@ Opções do construtor: `apiKey`, `baseUrl`, `timeoutMs` (padrão 30.000, inclui
 
 ## Redes sociais e outras consultas
 
+Pergunte “Quais são as redes sociais do Magazine Luiza?”. A IA pode identificar a empresa e mostrar no chat, por exemplo, Instagram @magazineluiza e Facebook https://facebook.com/magazineluiza. O primeiro bloco de texto do MCP lista os endereços por CNPJ. O JSON completo continua em `structuredContent` e em um bloco de texto para o assistente.
+
 - Para buscar por nome, comece com `search_companies`. Confirme a empresa e o estabelecimento antes de chamar `company_social_links`. A resposta contém `social_links`, `social_evidence` e `logo_url`. Uma lista vazia indica que a base não tem links para aquele CNPJ. Preserve a fonte e a data. A presença de um link não garante que esteja ativo ou seja oficial.
 - `company_social_links_batch` é uma consulta Pro para 1 a 200 CNPJs. A API agrupa repetidos. Use `enrichment_status` para diferenciar CNPJ ausente, cadastro ainda sem enriquecimento e consulta sem links.
 - `leads` aceita UF com município ou CNAE. `rede_social` aceita `any` ou redes separadas por vírgula, como `instagram,linkedin`. Selecione um município para buscar filiais (`establishment_scope` igual a `branches` ou `all`) ou CNAEs secundários (`activity_scope` igual a `any`). O Pro permite excluir empresas já trabalhadas com `exclude_worked`. O plano grátis recebe uma prévia de até uma empresa.
