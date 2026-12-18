@@ -3,9 +3,13 @@
   "mcpServers": {
     "cnpjaberto": {
       "command": "npx",
-      "args": ["-y", "--package", "cnpjaberto", "cnpjaberto-mcp"],
+      "args": [
+        "-y",
+        "--package=git+https://github.com/cnpjaberto/cnpjaberto-js.git#main",
+        "cnpjaberto-mcp"
+      ],
       "env": {
-        "CNPJABERTO_API_KEY": "sua_chave_aqui"
+        "CNPJABERTO_API_KEY": "SUA_CHAVE_AQUI"
       }
     }
   }

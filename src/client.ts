@@ -22,7 +22,7 @@ import type {
   ServiceSearchOptions,
 } from "./types.js";
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.3.0";
 export interface ClientOptions {
   apiKey?: string;
   baseUrl?: string;
@@ -197,6 +197,24 @@ export class Client {
   lookup(cnpj: string) {
     return this.execute("lookup_cnpj", { cnpj });
   }
+  identifyCompanies(cnpjs: string[]) {
+    return this.execute("identify_companies", { cnpjs });
+  }
+  companySocialLinks(cnpj: string) {
+    return this.execute("company_social_links", { cnpj });
+  }
+  companySocialLinksBatch(cnpjs: string[]) {
+    return this.execute("company_social_links_batch", { cnpjs });
+  }
+  companyHistorySummary(cnpj: string) {
+    return this.execute("company_history_summary", { cnpj });
+  }
+  companyHistory(
+    cnpj: string,
+    opts: Omit<OperationInput<"company_history">, "cnpj"> = {},
+  ) {
+    return this.execute("company_history", { cnpj, ...opts });
+  }
   filiais(cnpj: string, opts: BranchOptions = {}) {
     const { perPage, ...rest } = opts;
     return this.execute("list_filiais", { cnpj, ...rest, per_page: perPage });
@@ -278,6 +296,9 @@ export class Client {
   ownershipNetwork(q: string, opts: { cpf?: string } = {}) {
     return this.execute("ownership_network", { q, ...opts });
   }
+  companyPep(cnpj: string) {
+    return this.execute("company_pep", { cnpj });
+  }
   complianceSummary(cnpj: string) {
     return this.execute("compliance_summary", { cnpj });
   }
@@ -313,6 +334,42 @@ export class Client {
   }
   searchServices(opts: ServiceSearchOptions) {
     return this.execute("search_services", opts);
+  }
+  stockCatalog(opts: OperationInput<"stock_catalog"> = {}) {
+    return this.execute("stock_catalog", opts);
+  }
+  stockTicker(ticker: string) {
+    return this.execute("stock_ticker", { ticker });
+  }
+  stockFinancials(cnpj: string) {
+    return this.execute("stock_financials", { cnpj });
+  }
+  stockTickers() {
+    return this.execute("stock_tickers", {});
+  }
+  fundCatalog(tipo: string, opts: { situacao?: string } = {}) {
+    return this.execute("fund_catalog", { tipo, ...opts });
+  }
+  fundCnpjs(opts: OperationInput<"fund_cnpjs"> = {}) {
+    return this.execute("fund_cnpjs", opts);
+  }
+  fund(cnpj: string) {
+    return this.execute("fund", { cnpj });
+  }
+  fundsByAuditor(cnpj: string, opts: { limit?: number } = {}) {
+    return this.execute("funds_by_auditor", { cnpj, ...opts });
+  }
+  similarFunds(cnpj: string, opts: { limit?: number } = {}) {
+    return this.execute("similar_funds", { cnpj, ...opts });
+  }
+  panoramaStatistics(opts: { sem_mei?: boolean } = {}) {
+    return this.execute("panorama_statistics", opts);
+  }
+  judicialRecovery(edicao?: string) {
+    return this.execute("judicial_recovery", { edicao });
+  }
+  judicialRecoveryCsv(edicao?: string) {
+    return this.execute("judicial_recovery_csv", { edicao });
   }
   panoramaOverview(opts: { sem_mei?: boolean } = {}) {
     return this.execute("panorama_overview", opts);

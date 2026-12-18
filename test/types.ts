@@ -15,7 +15,14 @@ const cities = client.searchMunicipalities("São Paulo", { uf: "SP" });
 cities.then((items) => items.map((item) => item.codigo));
 void [company, leads, csv];
 void buildServer({ tools: ["lookup_cnpj"], fetchImpl: fetch });
-// @ts-expect-error municipality is required
+void client.leads({ uf: "SP", cnae: "6201501", rede_social: "linkedin" });
+void client
+  .companySocialLinks("00000000000191")
+  .then((data) => data.social_links.map((link) => link.url));
+void client
+  .companySocialLinksBatch(["00000000000191"])
+  .then(({ results }) => results.map((row) => row.enrichment_status));
+// @ts-expect-error a municipality or CNAE is required
 client.leads({ uf: "SP" });
 // @ts-expect-error only known tools can be executed
 client.execute("arbitrary_path", {});

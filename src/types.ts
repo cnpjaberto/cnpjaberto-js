@@ -66,6 +66,33 @@ export interface Company {
   filiais_truncated: boolean;
   filiais_por_uf: { uf: string; total: number; ativas: number }[];
 }
+export interface CompanySocialLinks {
+  cnpj: string;
+  company_name: string;
+  logo_url: string | null;
+  social_links: { network: string; label: string; url: string }[];
+  social_contact_status: "present" | "missing";
+  social_evidence: {
+    url: string;
+    association: "reviewed" | "registry_declared" | "unknown";
+    source: string | null;
+    source_period: string | null;
+    reviewed_at: string | null;
+    evidence_url: string | null;
+    reachability: "not_verified";
+  }[];
+}
+export type BulkCompanySocialLinks =
+  | (CompanySocialLinks & {
+      enrichment_status: "available" | "empty" | "not_enriched";
+    })
+  | {
+      cnpj: string;
+      logo_url: null;
+      social_links: [];
+      enrichment_status: "not_found";
+    };
+
 export interface BranchPage {
   total: number;
   page: number;
@@ -155,6 +182,18 @@ export interface PagedCompanies extends ApiObject {
 }
 interface KnownResponses {
   lookup_cnpj: Company;
+  identify_companies: {
+    preview: true;
+    results: { cnpj: string; razao_social: string | null }[];
+  };
+  company_social_links: CompanySocialLinks;
+  company_social_links_batch: { results: BulkCompanySocialLinks[] };
+  stock_tickers: { tickers: { ticker: string; tipo: string }[] };
+  stock_catalog: { items: ApiObject[] };
+  stock_financials: { tickers: string[]; items: ApiObject[] };
+  fund_catalog: { items: ApiObject[] };
+  fund_cnpjs: { cnpjs: string[] };
+  judicial_recovery_csv: string;
   list_filiais: BranchPage;
   search_companies: SearchResult;
   companies_by_owner: OwnerCompanies;
@@ -198,7 +237,8 @@ interface KnownResponses {
 export type OperationResponse<K extends OperationName> =
   K extends keyof KnownResponses ? KnownResponses[K] : ApiObject;
 export type AdvancedSearchOptions = OperationInput<"advanced_search">;
-export type LeadsOptions = OperationInput<"leads">;
+export type LeadsOptions = OperationInput<"leads"> &
+  ({ municipio_codigo: string } | { cnae: string });
 export type OwnerSearchOptions = OperationInput<"search_owners">;
 export type CityOptions = OperationInput<"companies_by_city">;
 export type ServiceSearchOptions = OperationInput<"search_services">;

@@ -38,7 +38,7 @@ for (const [name, , method, args, path, query, body] of contracts) {
         assert.equal(init.body, body ? JSON.stringify(body) : undefined);
         if (body)
           assert.equal(init.headers["Content-Type"], "application/json");
-        return name === "panorama_report_csv"
+        return name.endsWith("_csv")
           ? new Response("coluna;valor\nfonte;RF")
           : Response.json({ preserved: true });
       },
@@ -47,9 +47,7 @@ for (const [name, , method, args, path, query, body] of contracts) {
     assert.equal(called, true);
     assert.deepEqual(
       result,
-      name === "panorama_report_csv"
-        ? "coluna;valor\nfonte;RF"
-        : { preserved: true },
+      name.endsWith("_csv") ? "coluna;valor\nfonte;RF" : { preserved: true },
     );
   });
 }
@@ -90,6 +88,21 @@ test("invalid inputs fail before any request", async () => {
     ["advanced_search", { uf: "SP", numero: "12" }],
     ["advanced_search", { uf: "SP", arbitrary: true }],
     ["leads", { uf: "SP" }],
+    ["leads", { uf: "SP", cnae: "6201501", establishment_scope: "branches" }],
+    ["leads", { uf: "SP", cnae: "6201501", activity_scope: "any" }],
+    ["leads", { uf: "SP", cnae: "6201501", rede_social: "linkedin,foo" }],
+    ["advanced_search", { cnpj_parcial: "12*3456" }],
+    ["identify_companies", { cnpjs: ["123456789012"] }],
+    ["company_social_links", { cnpj: "12ßC34501DE35" }],
+    ["company_social_links_batch", { cnpjs: Array(201).fill(cnpj) }],
+    ["company_social_links_batch", { cnpjs: [] }],
+    ["company_history", { cnpj, cursor: "0".repeat(161) }],
+    ["company_history", { cnpj, kind: "other" }],
+    ["judicial_recovery", { edicao: "2026" }],
+    ["fund", { cnpj }],
+    ["stock_financials", { cnpj }],
+    ["stock_ticker", { ticker: "../bad" }],
+    ["similar_funds", { cnpj: "00000000000191", limit: 21 }],
     [
       "leads",
       { uf: "SP", municipio_codigo: "7107", data_abertura_min: "2026-02-30" },

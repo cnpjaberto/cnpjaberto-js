@@ -20,7 +20,7 @@ async function connect(t, options) {
   return client;
 }
 
-test("all 40 tools advertise schemas and execute over the MCP protocol", async (t) => {
+test("all tools advertise schemas and execute over the MCP protocol", async (t) => {
   let current;
   const client = await connect(t, {
     apiKey: "test-key",
@@ -36,7 +36,7 @@ test("all 40 tools advertise schemas and execute over the MCP protocol", async (
       assert.equal(actual.toString(), expected.toString());
       assert.equal(init.method, body ? "POST" : "GET");
       if (body) assert.deepEqual(JSON.parse(init.body), body);
-      return name === "panorama_report_csv"
+      return name.endsWith("_csv")
         ? new Response("a;b\n1;2")
         : Response.json({
             preview: true,
@@ -76,7 +76,7 @@ test("all 40 tools advertise schemas and execute over the MCP protocol", async (
       true,
       `${contract[0]}: ${JSON.stringify(result)}`,
     );
-    if (contract[0] === "panorama_report_csv")
+    if (contract[0].endsWith("_csv"))
       assert.deepEqual(result.structuredContent, { result: "a;b\n1;2" });
     else
       assert.deepEqual(result.structuredContent, {
@@ -159,11 +159,62 @@ test("CLI completes a real stdio handshake, lists tools, and reports validation 
   t.after(() => client.close());
   await client.connect(transport);
   assert.equal(client.getServerVersion().version, VERSION);
-  assert.equal((await client.listTools()).tools.length, 40);
+  assert.equal((await client.listTools()).tools.length, contracts.length);
   const result = await client.callTool({
     name: "search_companies",
     arguments: { query: "a" },
   });
   assert.equal(result.isError, true);
   assert.equal(stderr, "");
+});
+
+test("social links preserve evidence and missing data without claiming verification", async (t) => {
+  let payload;
+  const client = await connect(t, {
+    fetchImpl: async () => Response.json(payload),
+  });
+  for (const item of [
+    {
+      social_links: [{ network: "x", url: "https://x.com/example" }],
+      social_evidence: [
+        { association: "unknown", reachability: "not_verified" },
+      ],
+    },
+    { social_links: [], social_evidence: [], social_contact_status: "missing" },
+  ]) {
+    payload = item;
+    const result = await client.callTool({
+      name: "company_social_links",
+      arguments: { cnpj: "00000000000191" },
+    });
+    assert.deepEqual(result.structuredContent, item);
+  }
+});
+
+test("market catalogs filter and page locally without extra API requests", async (t) => {
+  let calls = 0;
+  const client = await connect(t, {
+    fetchImpl: async (url) => {
+      calls++;
+      assert.equal(url.search, "?situacao=Em+Funcionamento+Normal");
+      return Response.json({
+        items: [
+          { denominacao: "Alpha" },
+          { denominacao: "Beta" },
+          { denominacao: "ALPHA 2" },
+        ],
+      });
+    },
+  });
+  const result = await client.callTool({
+    name: "fund_catalog",
+    arguments: { tipo: "FII", q: "alpha", page: 2, per_page: 1 },
+  });
+  assert.deepEqual(result.structuredContent, {
+    items: [{ denominacao: "ALPHA 2" }],
+    total: 2,
+    page: 2,
+    per_page: 1,
+  });
+  assert.equal(calls, 1);
 });

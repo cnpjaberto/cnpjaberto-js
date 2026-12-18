@@ -16,11 +16,42 @@ const cnpj = z
   );
 const fullCnpj = z
   .string()
+  .regex(/^[A-Za-z0-9.\/\-\s]+$/)
   .transform(normalizeCnpj)
   .pipe(
     z
       .string()
       .regex(/^[A-Z0-9]{12}[0-9]{2}$/, "Use o CNPJ completo de 14 caracteres"),
+  );
+const numericCnpj = fullCnpj.pipe(
+  z.string().regex(/^\d{14}$/, "Use um CNPJ numérico completo da CVM"),
+);
+const marketCode = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9]{1,20}$/);
+const networks = new Set([
+  "any",
+  "instagram",
+  "facebook",
+  "linkedin",
+  "x",
+  "youtube",
+  "tiktok",
+  "whatsapp",
+  "telegram",
+  "pinterest",
+  "threads",
+]);
+const networkFilter = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(200)
+  .refine(
+    (value) => value.split(",").every((item) => networks.has(item.trim())),
+    "Rede social inválida",
   );
 const root = z
   .string()
@@ -153,11 +184,50 @@ const byCnpj = (description: string, prefix: string) =>
     path: `${prefix}/${cnpj}`,
   }));
 
-/** API-key compatible routes, audited against backend commit 50b1700 (2026-10-04). */
+/** Only data queries supported with an API key. No web session or account mutations. */
 export const operations = {
   lookup_cnpj: byCnpj(
     "Ficha cadastral, sócios, porte e totais de filiais. estabelecimentos[] contém o estabelecimento solicitado para CNPJ completo via API Key; use list_filiais para filiais. Aceita CNPJ completo numérico ou alfanumérico (14 caracteres).",
     "/api/cnpj",
+  ),
+  identify_companies: operation(
+    "Identifica a razão social de uma ou duas empresas por raiz (8 caracteres) ou CNPJ completo, sem detalhes cadastrais.",
+    {
+      cnpjs: z
+        .array(z.union([root, fullCnpj]))
+        .min(1)
+        .max(2),
+    },
+    ({ cnpjs }) => ({
+      path: "/api/pro-preview/companies",
+      query: { cnpjs: cnpjs.join(",") },
+    }),
+  ),
+  company_social_links: operation(
+    "Redes sociais, WhatsApp e logo do estabelecimento por CNPJ completo. Para um nome, use search_companies primeiro. Cite apenas social_links e preserve social_evidence. Uma lista vazia indica falta de dados. Não presuma perfil oficial ou link ativo.",
+    { cnpj: fullCnpj },
+    ({ cnpj }) => ({ path: `/api/cnpj/${cnpj}/presenca-digital` }),
+  ),
+  company_social_links_batch: operation(
+    "PRO: consulta de redes sociais e logos de 1 a 200 CNPJs completos em lote. Preserve enrichment_status e social_evidence. O resultado agrupa CNPJs repetidos.",
+    { cnpjs: z.array(fullCnpj).min(1).max(200) },
+    (body) => ({ path: "/api/presenca-digital/lote", body }),
+  ),
+  company_history_summary: operation(
+    "Contagens de mudanças cadastrais publicadas por categoria. Informe edição e lacunas de cobertura. Zero não garante ausência de mudanças.",
+    { cnpj: fullCnpj },
+    ({ cnpj }) => ({ path: `/api/cnpj/${cnpj}/historico/resumo` }),
+  ),
+  company_history: operation(
+    "PRO com e-mail confirmado: alterações publicadas de nome e quadro societário. Use next_cursor na página seguinte. Preserve cobertura, edições e fontes. Mudança entre edições pode ser correção e não comprova saída de sócio nem data jurídica.",
+    {
+      cnpj: fullCnpj,
+      kind: z
+        .enum(["all", "socios", "nomes", "razao_social", "nome_fantasia"])
+        .default("all"),
+      cursor: text().max(160).optional(),
+    },
+    ({ cnpj, ...query }) => ({ path: `/api/cnpj/${cnpj}/historico`, query }),
   ),
   list_filiais: operation(
     "Filiais da mesma raiz; aceita matriz ou filial. Até 200 itens/página e 200 páginas; filtro UF e busca textual q.",
@@ -247,7 +317,7 @@ export const operations = {
     },
   ),
   advanced_search: get(
-    "Busca avançada: exige CNAE, código de município, nome (4+), CEP ou contato exato; apenas UF não basta (até 5 UFs). Filtro MEI exige cidade. Contato e endereço exato são PRO: com_email, com_telefone, email, telefone, cep, numero. Telefone aceita máscara, DDI 55 e nono dígito. Preserve total_capped.",
+    "Busca por CNAE, município, nome (4+), cnpj_parcial (6–14 letras ou números da matriz, pontuação literal, * nas pontas), CEP ou contato exato. Até 5 UFs. MEI exige cidade. PRO para contatos ou além dos 20 primeiros resultados. Preserve total_capped.",
     "/api/busca-avancada",
     {
       ...filters,
@@ -257,6 +327,16 @@ export const operations = {
       municipio: text().optional(),
       municipio_codigo: municipality.optional(),
       municipio_uf: uf.optional(),
+      cnpj_parcial: text()
+        .max(40)
+        .refine((value) => {
+          const part = value.replace(/\s/g, "").replace(/^\*+|\*+$/g, "");
+          return (
+            /^[A-Za-z0-9.\/-]+$/.test(part) &&
+            /^[A-Za-z0-9]{6,14}$/.test(part.replace(/[.\/-]/g, ""))
+          );
+        }, "Use de 6 a 14 caracteres e asteriscos apenas nas pontas")
+        .optional(),
       nome_empresa: text(4).max(200).optional(),
       email: text().max(200).optional(),
       telefone: text().max(20).optional(),
@@ -280,6 +360,7 @@ export const operations = {
       nome: text(3).optional(),
       cpf,
       faixa_etaria: text().optional(),
+      uf: uf.optional(),
       municipio: text(2).optional(),
       municipio_codigo: municipality.optional(),
       page: integer(25, 1),
@@ -292,13 +373,19 @@ export const operations = {
     { q: text(3), limit: integer(15, 10) },
   ),
   leads: get(
-    "Prospecção por UF e código de município obrigatórios. PRO libera contatos; plano gratuito recebe contact_gated e contatos mascarados (não são contatos reais). Preserve total_capped.",
+    "Prospecção por UF e município ou CNAE. rede_social aceita any ou redes separadas por vírgula (instagram, facebook, linkedin, x, youtube, tiktok, whatsapp, telegram, pinterest, threads). Filiais e CNAEs secundários exigem município. Grátis: prévia de 1 empresa. PRO: contatos e exclude_worked.",
     "/api/leads",
     {
       ...filters,
       ...page,
       uf,
-      municipio_codigo: municipality,
+      municipio_codigo: municipality.optional(),
+      rede_social: networkFilter.optional(),
+      establishment_scope: z
+        .enum(["headquarters", "branches", "all"])
+        .optional(),
+      activity_scope: z.enum(["primary", "any"]).optional(),
+      exclude_worked: z.boolean().optional(),
       idade_min: z.number().int().nonnegative().optional(),
       idade_max: z.number().int().nonnegative().optional(),
       data_abertura_min: date,
@@ -330,6 +417,10 @@ export const operations = {
     "Rede societária por nome ou CPF; informe cpf parcial para reduzir homônimos. Preserve avisos, limites e flags de prévia.",
     "/api/intelligence/rede",
     { q: text(2), cpf },
+  ),
+  company_pep: byCnpj(
+    "Possíveis correspondências de sócios com o cadastro PEP por nome e CPF mascarado. Preserve fonte e disponibilidade. Não conclua identidade ou irregularidade.",
+    "/api/compliance/pep",
   ),
   compliance_summary: byCnpj(
     "Resumo de sanções diretas e dívida ativa da própria empresa. Ausência de registros não é certificação de regularidade.",
@@ -391,15 +482,86 @@ export const operations = {
     {},
   ),
   search_services: get(
-    "Empresas prestadoras de um serviço por UF e município. Use slug do catálogo; sem_mei exclui MEI.",
+    "Empresas prestadoras de um serviço por UF e município. Use slug do catálogo. q filtra nome ou endereço e sem_mei exclui MEI.",
     "/api/servicos",
     {
       servico: text(2),
+      q: text().max(200).optional(),
       uf,
       municipio_codigo: municipality,
       ...page,
       sem_mei: z.boolean().default(false),
     },
+  ),
+  stock_catalog: get(
+    "Catálogo de ativos da B3. tipo opcional ACAO, FII, BDR, UNT ou ETF.",
+    "/api/bolsa/catalog",
+    { tipo: marketCode.optional() },
+  ),
+  stock_ticker: operation(
+    "Detalhes de um ticker da B3, CNPJ, outros tickers e dados do fundo se for FII.",
+    { ticker: marketCode },
+    ({ ticker }) => ({ path: `/api/bolsa/ticker/${ticker}` }),
+  ),
+  stock_financials: operation(
+    "Receita e lucro nos últimos DFP anual e ITR trimestral da companhia aberta por CNPJ numérico. Cite período, escopo e fonte. items vazio indica dados indisponíveis.",
+    { cnpj: numericCnpj },
+    ({ cnpj }) => ({ path: `/api/bolsa/financials/${cnpj}` }),
+  ),
+  stock_tickers: get(
+    "Lista compacta de códigos e tipos de ativos da B3.",
+    "/api/bolsa/tickers-list",
+    {},
+  ),
+  fund_catalog: operation(
+    "Catálogo CVM por tipo (FII, FIF, FIDC, FIP, FIAGRO ou FIIM). situacao=all inclui inativos.",
+    { tipo: marketCode, situacao: text().default("Em Funcionamento Normal") },
+    ({ tipo, ...query }) => ({ path: `/api/fundos/catalog/${tipo}`, query }),
+  ),
+  fund_cnpjs: get(
+    "CNPJs de fundos ativos na CVM. Filtre pela classe em tipo.",
+    "/api/fundos/cnpjs-list",
+    { tipo: marketCode.optional() },
+  ),
+  fund: operation(
+    "Dados de fundo da CVM por CNPJ numérico completo, incluindo gestor e administrador.",
+    { cnpj: numericCnpj },
+    ({ cnpj }) => ({ path: `/api/fundos/cnpj/${cnpj}` }),
+  ),
+  funds_by_auditor: operation(
+    "Outros fundos ativos com o mesmo auditor, ordenados por patrimônio.",
+    { cnpj: numericCnpj, limit: integer(50, 20) },
+    ({ cnpj, ...query }) => ({
+      path: `/api/fundos/cnpj/${cnpj}/auditor-related`,
+      query,
+    }),
+  ),
+  similar_funds: operation(
+    "Fundos ativos de categoria e patrimônio semelhantes. Preserve a regra de comparação.",
+    { cnpj: numericCnpj, limit: integer(20, 5) },
+    ({ cnpj, ...query }) => ({
+      path: `/api/fundos/cnpj/${cnpj}/similares`,
+      query,
+    }),
+  ),
+  panorama_statistics: get(
+    "Estatísticas empresariais publicadas para o Brasil. sem_mei exclui optantes MEI.",
+    "/api/panorama/statistics",
+    { sem_mei: z.boolean().default(false) },
+  ),
+  judicial_recovery: get(
+    "Série de inclusão e retirada da expressão recuperação judicial na razão social. Preserve metodologia e edição. Não comprova datas judiciais ou recuperação bem-sucedida.",
+    "/api/panorama/recuperacao-judicial",
+    { edicao: report.edicao },
+  ),
+  judicial_recovery_csv: operation(
+    "CSV das mudanças da expressão recuperação judicial na razão social. Não equivale a decisões judiciais.",
+    { edicao: report.edicao },
+    (args) => ({
+      path: "/api/panorama/recuperacao-judicial",
+      query: { ...args, formato: "csv" },
+      format: "text",
+    }),
   ),
   panorama_overview: get(
     "Panorama nacional; sem_mei exclui optantes MEI. Preserve fonte e data da base.",
@@ -488,6 +650,15 @@ export function validateCombination(name: OperationName, args: Query): void {
     )
       throw new Error(`${prefix}_min não pode exceder ${prefix}_max`);
   }
+  if (name === "leads" && !args.municipio_codigo) {
+    if (!args.cnae) throw new Error("Informe município ou CNAE além da UF");
+    if (
+      (args.establishment_scope &&
+        args.establishment_scope !== "headquarters") ||
+      args.activity_scope === "any"
+    )
+      throw new Error("Filiais e atividades secundárias exigem município");
+  }
   if (name === "advanced_search") {
     if (typeof args.uf === "string") {
       const states = args.uf.split(",").map((v) => uf.parse(v));
@@ -499,13 +670,14 @@ export function validateCombination(name: OperationName, args: Query): void {
         "cnae",
         "municipio_codigo",
         "nome_empresa",
+        "cnpj_parcial",
         "email",
         "telefone",
         "cep",
       ].some((key) => Boolean(args[key]))
     )
       throw new Error(
-        "Informe CNAE, código de município, nome da empresa, CEP ou contato exato",
+        "Informe CNAE, código de município, nome da empresa, CNPJ parcial, CEP ou contato exato",
       );
     if (
       args.mei !== undefined &&
